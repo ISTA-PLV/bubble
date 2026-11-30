@@ -68,42 +68,32 @@ def tacticsIndex : Index :=
     |>.add imodRule imodRule.indexingMode
     |>.add isplitRule isplitRule.indexingMode
 
-private def theoremRule (scope : RuleScope) (direction : RuleDirection)
-    (decl : Name) (probability : Percent)
-    (form : TheoremApplyForm := .direct)
-    (indexingMode : IndexingMode := .unindexed) : Rule where
-  id := {
-    name := decl
-    builder := match direction with
-      | .backward => .backward form
-      | .forward => .forward form
-    scope
-  }
-  indexingMode
-  successProb := probability
-
 /--
-  Lower a registered theorem into rules of the given direction. A backward
-  bi-entailment is split into two explicitly oriented rules; forward rules act on
-  hypotheses rather than the target, so they are left unindexed.
+  The rule for a registered theorem. Forward rules act on hypotheses, so they stay
+  unindexed. A backward bi-entailment is indexed by the side it produces: the
+  right-hand side for `mp`, the left-hand side for `mpr`.
 -/
-private def theoremRules (scope : RuleScope) (direction : RuleDirection)
-    (decl : Name) (probability : Percent) : MetaM (Array Rule) := do
-  if direction == .forward then
-    return #[theoremRule scope direction decl probability]
-  let info ← getConstInfo decl
-  let (_, _, body) ← forallMetaTelescopeReducing info.type
-  let body ← whnf body
-  let some args := body.appM? ``BIBase.BiEntails
-    | return #[theoremRule scope direction decl probability]
-  let some lhs := args[args.size - 2]? | return #[]
-  let some rhs := args[args.size - 1]? | return #[]
-  let mpMode ← IndexingMode.targetMatching rhs
-  let mprMode ← IndexingMode.targetMatching lhs
-  return #[
-    theoremRule scope direction decl probability .mp mpMode,
-    theoremRule scope direction decl probability .mpr mprMode
-  ]
+private def theoremRule (scope : RuleScope) (direction : RuleDirection)
+    (decl : Name) (probability : Percent) (form : TheoremApplyForm) : MetaM Rule := do
+  let indexingMode ← match direction, form with
+    | .forward, _ | .backward, .direct => pure .unindexed
+    | .backward, form => do
+      let (_, _, body) ← forallMetaTelescopeReducing (← getConstInfo decl).type
+      let some args := (← whnf body).appM? ``BIBase.BiEntails | pure .unindexed
+      let some lhs := args[args.size - 2]? | pure .unindexed
+      let some rhs := args[args.size - 1]? | pure .unindexed
+      IndexingMode.targetMatching (if form == .mp then rhs else lhs)
+  return {
+    id := {
+      name := decl
+      builder := match direction with
+        | .backward => .backward form
+        | .forward => .forward form
+      scope
+    }
+    indexingMode
+    successProb := probability
+  }
 
 /--
   Rules registered with `@[ibubble]`. A theorem mentioned by a local rule edit in
@@ -119,8 +109,8 @@ private def globalIndex (localRules : Array LocalTheoremRule) : MetaM Index := d
     for entry in entries do
       if localRules.any λ rule => rule.direction == direction && rule.decl == entry.decl then
         continue
-      for rule in ← theoremRules .global direction entry.decl entry.successProbability do
-        index := index.add rule rule.indexingMode
+      let rule ← theoremRule .global direction entry.decl entry.successProbability entry.form
+      index := index.add rule rule.indexingMode
   return index
 
 /--
@@ -135,8 +125,8 @@ private def localIndex (localRules : Array LocalTheoremRule) : MetaM Index := do
       rule.action matches .erase &&
         rule.direction == localRule.direction && rule.decl == localRule.decl
     if erased then continue
-    for rule in ← theoremRules .local localRule.direction localRule.decl probability do
-      index := index.add rule rule.indexingMode
+    let rule ← theoremRule .local localRule.direction localRule.decl probability localRule.form
+    index := index.add rule rule.indexingMode
   return index
 
 /-- Return back all potential rules' set in `Bubble`. -/

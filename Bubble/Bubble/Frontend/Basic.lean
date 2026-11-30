@@ -31,9 +31,14 @@ declare_syntax_cat ibubbleDepthLimit
 syntax "maxDepth" ppSpace num : ibubbleDepthLimit
 
 /- Local rule edits for one `ibubble` invocation. -/
+/- Which side of a bi-entailment a rule uses. -/
+declare_syntax_cat ibubbleTheoremForm
+syntax &"mp" : ibubbleTheoremForm
+syntax &"mpr" : ibubbleTheoremForm
+
 declare_syntax_cat ibubbleRuleDirection
-syntax "backward" : ibubbleRuleDirection
-syntax "forward" : ibubbleRuleDirection
+syntax "backward" (ppSpace ibubbleTheoremForm)? : ibubbleRuleDirection
+syntax "forward" (ppSpace ibubbleTheoremForm)? : ibubbleRuleDirection
 
 declare_syntax_cat ibubbleLocalRule
 syntax ibubbleRuleDirection ppSpace ident (ppSpace num "%")? : ibubbleLocalRule

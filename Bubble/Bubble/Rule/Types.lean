@@ -44,6 +44,45 @@ instance : ToString TheoremApplyForm where
 
 end TheoremApplyForm
 
+/-- Whether a theorem's statement is an Iris bi-entailment `P ⊣⊢ Q`. -/
+def isBiEntailment (decl : Name) : MetaM Bool := do
+  forallTelescopeReducing (← getConstInfo decl).type λ _ body => do
+    return (← whnf body).isAppOf `Iris.BI.BIBase.BiEntails
+
+/--
+  A bi-entailment rule must name the side it rewrites from (`mp` or `mpr`), and
+  only a bi-entailment may: using `P ⊣⊢ Q` as a whole lets typeclass search pick
+  either side.
+-/
+def checkTheoremForm (decl : Name) (form : TheoremApplyForm) : MetaM Unit := do
+  match form, ← isBiEntailment decl with
+  | .direct, true => throwError
+      "ibubble: '{decl}' is a bi-entailment; register it with `mp` or `mpr`"
+  | .mp, false | .mpr, false => throwError
+      "ibubble: '{decl}' is not a bi-entailment, so `{form}` does not apply"
+  | _, _ => pure ()
+
+namespace TheoremApplyForm
+
+/-- Read an optional `mp`/`mpr` keyword; no keyword means `direct`. -/
+def ofSyntax? : Option Syntax → Option TheoremApplyForm
+  | none => some .direct
+  | some stx =>
+      match stx[0].getAtomVal with
+      | "mp" => some .mp
+      | "mpr" => some .mpr
+      | _ => none
+
+/-- The term that uses `decl` in this orientation, e.g. `(decl ..).mp`. -/
+def applyTerm (form : TheoremApplyForm) (decl : Name) : CoreM (TSyntax `term) := do
+  let declIdent := mkIdent decl
+  match form with
+  | .direct => pure declIdent
+  | .mp => `(($declIdent ..).$(mkIdent `mp):ident)
+  | .mpr => `(($declIdent ..).$(mkIdent `mpr):ident)
+
+end TheoremApplyForm
+
 /-- Descriptor for built-in tactics. -/
 inductive TacticDescr where
   | identity

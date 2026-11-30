@@ -38,6 +38,8 @@ structure LocalTheoremRule where
   direction : RuleDirection
   decl : Name
   action : LocalRuleAction
+  /- The side a bi-entailment rewrites from; `direct` otherwise. -/
+  form : TheoremApplyForm := .direct
   deriving Inhabited
 
 def defaultMaxTheoremUses : Nat := 2

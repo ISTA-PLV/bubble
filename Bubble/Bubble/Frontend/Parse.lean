@@ -61,54 +61,43 @@ private meta def parseSuccessProbability (p : Syntax) : TermElabM Percent := do
 private meta def parseRuleDecl (declStx : Syntax) : TermElabM Name := do
   Lean.Elab.realizeGlobalConstNoOverloadWithInfo declStx
 
-private meta def parseRuleDirection (stx : Syntax) : TermElabM RuleDirection := do
-  match stx with
-  | `(ibubbleRuleDirection| backward) => pure .backward
-  | `(ibubbleRuleDirection| forward) => pure .forward
-  | _ => throwUnsupportedSyntax
+private meta def parseRuleDirection (stx : Syntax) :
+    TermElabM (RuleDirection × TheoremApplyForm) := do
+  let (direction, form?) ← match stx with
+    | `(ibubbleRuleDirection| backward $[$form:ibubbleTheoremForm]?) => pure (.backward, form)
+    | `(ibubbleRuleDirection| forward $[$form:ibubbleTheoremForm]?) => pure (.forward, form)
+    | _ => throwUnsupportedSyntax
+  let some form := TheoremApplyForm.ofSyntax? (form?.map (·.raw)) | throwUnsupportedSyntax
+  return (direction, form)
+
+private meta def mkLocalRule (direction : RuleDirection) (form : TheoremApplyForm)
+    (declStx : Syntax) (action : LocalRuleAction) : TermElabM LocalTheoremRule := do
+  let decl ← parseRuleDecl declStx
+  if action matches .insert _ then
+    withRef declStx <| checkTheoremForm decl form
+  return { direction, decl, action, form }
 
 private meta def parseLocalRule (stx : Syntax) : TermElabM LocalTheoremRule := do
   match stx with
   | `(ibubbleLocalRule| $declStx:ident) =>
-      return {
-        direction := .backward
-        decl := ← parseRuleDecl declStx
-        action := .insert .hundred
-      }
+      mkLocalRule .backward .direct declStx (.insert .hundred)
   | `(ibubbleLocalRule| $declStx:ident $p:num %) =>
-      return {
-        direction := .backward
-        decl := ← parseRuleDecl declStx
-        action := .insert (← parseSuccessProbability p)
-      }
+      mkLocalRule .backward .direct declStx (.insert (← parseSuccessProbability p))
   | `(ibubbleLocalRule| $dir:ibubbleRuleDirection $declStx:ident) =>
-      return {
-        direction := ← parseRuleDirection dir
-        decl := ← parseRuleDecl declStx
-        action := .insert .hundred
-      }
+      let (direction, form) ← parseRuleDirection dir
+      mkLocalRule direction form declStx (.insert .hundred)
   | `(ibubbleLocalRule| $dir:ibubbleRuleDirection $declStx:ident $p:num %) =>
-      return {
-        direction := ← parseRuleDirection dir
-        decl := ← parseRuleDecl declStx
-        action := .insert (← parseSuccessProbability p)
-      }
+      let (direction, form) ← parseRuleDirection dir
+      mkLocalRule direction form declStx (.insert (← parseSuccessProbability p))
   | _ => throwUnsupportedSyntax
 
 private meta def parseErasedRule (stx : Syntax) : TermElabM LocalTheoremRule := do
   match stx with
   | `(ibubbleErasedRule| $declStx:ident) =>
-      return {
-        direction := .backward
-        decl := ← parseRuleDecl declStx
-        action := .erase
-      }
+      mkLocalRule .backward .direct declStx .erase
   | `(ibubbleErasedRule| $dir:ibubbleRuleDirection $declStx:ident) =>
-      return {
-        direction := ← parseRuleDirection dir
-        decl := ← parseRuleDecl declStx
-        action := .erase
-      }
+      let (direction, form) ← parseRuleDirection dir
+      mkLocalRule direction form declStx .erase
   | _ => throwUnsupportedSyntax
 
 private meta def parseWithRules (stx : TSyntax `ibubbleWithRules) :

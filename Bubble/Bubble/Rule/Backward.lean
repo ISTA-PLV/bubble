@@ -21,8 +21,12 @@ def run (input : RuleInput) : TacticM RuleOutput := do
   let before ← Lean.Elab.Tactic.saveState
   let some parentIrisGoal ← Bubble.Tactic.irisGoal? input.goal
     | return RuleOutput.ofSpecs #[]
-  let decl := mkIdent input.matchResult.rule.id.name
-  let tactic ← `(tactic| iapply $decl:ident)
+  let { name, builder, .. } := input.matchResult.rule.id
+  let form := match builder with
+    | .backward form => form
+    | _ => .direct
+  let decl ← form.applyTerm name
+  let tactic ← `(tactic| iapply $decl:term)
   try
     let generated ← withSuppressedMessages <| evalTacticAt tactic input.goal
     unless ← input.goal.isAssignedOrDelayedAssigned do
