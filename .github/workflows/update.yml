@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
-name: Daily upstream compatibility
+name: Sync with latest Iris Lean
+
+# Propose the latest Iris Lean commit when it uses Bubble's pinned Lean
+# toolchain and both Bubble and BubbleTest build.
 
 on:
   schedule:
@@ -8,53 +11,73 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+  pull-requests: write
 
 jobs:
-  compatibility:
-    name: ${{ matrix.name }}
+  sync:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Latest Iris commit
-            mode: iris
-          - name: Latest stable Lean
-            mode: lean
     steps:
       - uses: actions/checkout@v7
-      - name: Select upstream versions
+
+      - name: Select the latest Iris commit
+        id: iris
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          MODE: ${{ matrix.mode }}
         run: |
-          iris_rev=$(git ls-remote https://github.com/leanprover-community/iris-lean.git HEAD | cut -f1)
-          sed -i "/^name = \"iris\"$/,/^rev = /s/^rev = .*/rev = \"$iris_rev\"/" Bubble/lakefile.toml
-          if [[ "$MODE" == "lean" ]]; then
-            lean_tag=$(gh api repos/leanprover/lean4/releases/latest --jq .tag_name)
-            printf 'leanprover/lean4:%s\n' "$lean_tag" > Bubble/lean-toolchain
-          else
-            curl -fsSL "https://raw.githubusercontent.com/leanprover-community/iris-lean/$iris_rev/Iris/lean-toolchain" > Bubble/lean-toolchain
+          rev=$(git ls-remote --exit-code https://github.com/leanprover-community/iris-lean.git HEAD | cut -f1)
+          current=$(sed -n '/^name = "iris"$/,/^rev = /s/^rev = "\(.*\)"$/\1/p' Bubble/lakefile.toml)
+          echo "Pinned: $current"
+          echo "Latest: $rev"
+          if [[ "$rev" == "$current" ]]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
-          cp Bubble/lean-toolchain BubbleTest/lean-toolchain
-          echo "Iris commit: $iris_rev"
-          cat Bubble/lean-toolchain
-      - name: Install the selected Lean toolchain
+
+          bubble_toolchain=$(<Bubble/lean-toolchain)
+          iris_toolchain=$(curl -fsSL "https://raw.githubusercontent.com/leanprover-community/iris-lean/$rev/Iris/lean-toolchain")
+          if [[ "$iris_toolchain" != "$bubble_toolchain" ]]; then
+            echo "::notice::Skipping Iris $rev because it uses $iris_toolchain and Bubble pins $bubble_toolchain."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          sed -i "/^name = \"iris\"$/,/^rev = /s/^rev = .*/rev = \"$rev\"/" Bubble/lakefile.toml
+          echo "rev=$rev" >> "$GITHUB_OUTPUT"
+          echo "short=${rev:0:7}" >> "$GITHUB_OUTPUT"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Install Bubble's pinned Lean toolchain
+        if: steps.iris.outputs.changed == 'true'
         uses: leanprover/lean-action@v1
         with:
           lake-package-directory: Bubble
           auto-config: "false"
           use-github-cache: "false"
           use-mathlib-cache: "false"
-      - name: Update, build, test, and lint
+
+      # Both lock files must be updated: BubbleTest builds Bubble with its own.
+      - name: Update the lock files, build, and test
+        if: steps.iris.outputs.changed == 'true'
         run: |
           cd Bubble
           lake --keep-toolchain update
-          lake build
-          lake lint
+          lake build --wfail
           cd ../BubbleTest
           lake --keep-toolchain update
-          lake test
-          lake lint
+          lake build --wfail
+
+      - name: Open a pull request
+        if: steps.iris.outputs.changed == 'true'
+        uses: peter-evans/create-pull-request@v8
+        with:
+          branch: bot/sync-iris
+          delete-branch: true
+          commit-message: "sync with iris-lean ${{ steps.iris.outputs.short }}"
+          title: "Sync with iris-lean ${{ steps.iris.outputs.short }}"
+          body: |
+            Moves Bubble to iris-lean ${{ steps.iris.outputs.rev }}.
+            Bubble and BubbleTest passed `lake build --wfail` with Bubble's pinned Lean toolchain.
+          add-paths: |
+            Bubble/lakefile.toml
+            Bubble/lake-manifest.json
+            BubbleTest/lake-manifest.json

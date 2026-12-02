@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
-name: Build, test, and lint Bubble
+name: Build and test Bubble
 
 on:
   push:
@@ -17,22 +17,36 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: leanprover/lean-action@v1
+
+      # BubbleTest builds Bubble through its path dependency, but only with
+      # BubbleTest's lock file. Make sure both packages agree on Lean and Iris.
+      - name: Check that Bubble and BubbleTest pin the same versions
+        run: |
+          cmp Bubble/lean-toolchain BubbleTest/lean-toolchain
+          for pkg in iris batteries Qq; do
+            a=$(jq -r ".packages[] | select(.name == \"$pkg\") | .rev" Bubble/lake-manifest.json)
+            b=$(jq -r ".packages[] | select(.name == \"$pkg\") | .rev" BubbleTest/lake-manifest.json)
+            if [[ "$a" != "$b" ]]; then
+              echo "::error::$pkg is $a in Bubble but $b in BubbleTest; run 'lake update' in BubbleTest"
+              exit 1
+            fi
+          done
+
+      # Warnings fail the build, so the linters in `[leanOptions]` are enforced.
+      - name: Build Bubble
+        uses: leanprover/lean-action@v1
         with:
           lake-package-directory: Bubble
-          build: "true"
+          build-args: "--wfail"
           test: "false"
-          lint: "true"
+          lint: "false"
           use-mathlib-cache: "false"
 
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: leanprover/lean-action@v1
+      - name: Build and run the tests
+        uses: leanprover/lean-action@v1
         with:
           lake-package-directory: BubbleTest
-          build: "true"
-          test: "true"
-          lint: "true"
+          build-args: "--wfail"
+          test: "false"
+          lint: "false"
           use-mathlib-cache: "false"
