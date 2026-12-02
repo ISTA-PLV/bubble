@@ -40,9 +40,9 @@ private def mkRuleApplicationTactic (rapp : Rapp)
     (config : SearchConfig) : MetaM (TSyntax `tactic) := do
   let fallback ← `(tactic| skip)
   match rapp.appliedRule.id.builder with
-  | .backward form =>
+  | .backward _ =>
       let premiseSplits := splits.extract 0 (splits.size - 1)
-      let decl ← form.applyTerm rapp.appliedRule.id.name.eraseMacroScopes
+      let decl := mkIdent rapp.appliedRule.id.name.eraseMacroScopes
       mkIApply decl premiseSplits
   | .forward form =>
       match rapp.generatedSpatialHyps[0]? with

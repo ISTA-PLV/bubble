@@ -57,7 +57,6 @@ def tacticsIndex : Index :=
   ({} : Index)
     |>.add identityRule identityRule.indexingMode
     |>.add applyHypsRule applyHypsRule.indexingMode
-    |>.add haveHypsRule haveHypsRule.indexingMode
     |>.add icasesRule icasesRule.indexingMode
     |>.add icasesFalseRule icasesFalseRule.indexingMode
     |>.add ipureIntroRule ipureIntroRule.indexingMode
@@ -99,10 +98,12 @@ private def theoremRule (scope : RuleScope) (direction : RuleDirection)
   Rules registered with `@[ibubble]`. A theorem mentioned by a local rule edit in
   the same direction (`with` or `without`) is left out, so the local edit wins.
 -/
-private def globalIndex (localRules : Array LocalTheoremRule) : MetaM Index := do
+private def globalIndex (localRules : Array LocalTheoremRule) (enableForward? : Bool) :
+    MetaM Index := do
+  let forwardLemmas ← if enableForward? then getIbubbleForwardLemmas else pure #[]
   let registered := [
     (RuleDirection.backward, ← getIbubbleBackwardLemmas),
-    (RuleDirection.forward, ← getIbubbleForwardLemmas)
+    (RuleDirection.forward, forwardLemmas)
   ]
   let mut index : Index := {}
   for (direction, entries) in registered do
@@ -131,7 +132,12 @@ private def localIndex (localRules : Array LocalTheoremRule) : MetaM Index := do
 
 /-- Return back all potential rules' set in `Bubble`. -/
 def buildIndex (config : SearchConfig) : MetaM Index := do
-  return tacticsIndex.merge (← globalIndex config.localTheoremRules)
+  /- Forward reasoning (forward theorem rules and `haveHyps`) is opt-in. Local
+     `with [forward ...]` rules are rejected by the parser when it is disabled. -/
+  let tactics := if config.enableForward? then
+      tacticsIndex.add haveHypsRule haveHypsRule.indexingMode
+    else tacticsIndex
+  return tactics.merge (← globalIndex config.localTheoremRules config.enableForward?)
     |>.merge (← localIndex config.localTheoremRules)
 
 end Bubble

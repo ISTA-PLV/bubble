@@ -11,12 +11,6 @@ namespace Bubble
 
 open Lean Elab Tactic
 
-private meta def parseNormMode (stx : Syntax) : TermElabM Bool := do
-  match stx with
-  | `(ibubbleNormMode| simp) => pure true
-  | `(ibubbleNormMode| noSimp) => pure false
-  | _ => throwUnsupportedSyntax
-
 private meta def parseStrategy (stx : Syntax) : TermElabM Strategy := do
   match stx with
   | `(ibubbleStrategy| bestFirst) => pure .bestFirst
@@ -117,6 +111,7 @@ private meta def parseWithoutRules (stx : TSyntax `ibubbleWithoutRules) :
 private meta def mkConfig (generateScript? : Bool)
     (strategyStx? : Option (TSyntax `ibubbleStrategy))
     (normModeStx? : Option (TSyntax `ibubbleNormMode))
+    (forwardModeStx? : Option (TSyntax `ibubbleForwardMode))
     (pureSolverStx? : Option (TSyntax `ibubblePureSolver))
     (theoremLimitStx? : Option (TSyntax `ibubbleTheoremLimit))
     (depthLimitStx? : Option (TSyntax `ibubbleDepthLimit))
@@ -125,9 +120,8 @@ private meta def mkConfig (generateScript? : Bool)
   let strategy ← match strategyStx? with
     | none => pure .bestFirst
     | some strategyStx => parseStrategy strategyStx
-  let enableSimp? ← match normModeStx? with
-    | none => pure ({} : SearchConfig).enableSimp?
-    | some normModeStx => parseNormMode normModeStx
+  let enableSimp? := normModeStx?.isNone
+  let enableForward? := forwardModeStx?.isSome
   let (pureStop?, pureSolver) ← match pureSolverStx? with
     | none => pure (false, defaultPureSolver)
     | some pureSolverStx => parsePureSolver pureSolverStx
@@ -143,11 +137,16 @@ private meta def mkConfig (generateScript? : Bool)
   let withoutRules ← match withoutRulesStx? with
     | none => pure #[]
     | some withoutRulesStx => parseWithoutRules withoutRulesStx
+  unless enableForward? do
+    if let some rule := withRules.find? (·.direction == .forward) then
+      throwError
+        "ibubble: `with [forward {rule.decl}]` needs forward reasoning; add `forward`"
   let localTheoremRules := withRules ++ withoutRules
   return {
     generateScript?
     strategy
     enableSimp?
+    enableForward?
     pureSolver
     pureStop?
     «maxTheoremUses» := theoremUseLimit
@@ -160,18 +159,20 @@ meta def parse (stx : Syntax) : TermElabM SearchConfig := do
   withRef stx do
     match stx with
     | `(tactic| ibubble $[$strategy:ibubbleStrategy]? $[$normMode:ibubbleNormMode]?
+        $[$forwardMode:ibubbleForwardMode]?
         $[$pureSolver:ibubblePureSolver]?
         $[$theoremLimit:ibubbleTheoremLimit]?
         $[$depthLimit:ibubbleDepthLimit]?
         $[$withRules:ibubbleWithRules]? $[$withoutRules:ibubbleWithoutRules]?) =>
-        mkConfig false strategy normMode pureSolver theoremLimit depthLimit
+        mkConfig false strategy normMode forwardMode pureSolver theoremLimit depthLimit
           withRules withoutRules
     | `(tactic| ibubble? $[$strategy:ibubbleStrategy]? $[$normMode:ibubbleNormMode]?
+        $[$forwardMode:ibubbleForwardMode]?
         $[$pureSolver:ibubblePureSolver]?
         $[$theoremLimit:ibubbleTheoremLimit]?
         $[$depthLimit:ibubbleDepthLimit]?
         $[$withRules:ibubbleWithRules]? $[$withoutRules:ibubbleWithoutRules]?) =>
-        mkConfig true strategy normMode pureSolver theoremLimit depthLimit
+        mkConfig true strategy normMode forwardMode pureSolver theoremLimit depthLimit
           withRules withoutRules
     | _ =>
         throwUnsupportedSyntax

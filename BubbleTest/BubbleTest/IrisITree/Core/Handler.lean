@@ -210,16 +210,12 @@ instance sumSEH_adequate {E₁ E₂ : Effect.{u}} {S₁ S₂ : Type u}
       simp only [sumH_inl, sumSEH] at ⊢ Hse
       iintro Hh ⟨Hinv1, Hinv2⟩
       ihave >⟨%a, %s', %HC, Hinv1, HΦ1⟩ := A₁.adequate $$ Hh [$]; assumption
-      imodintro; iexists a, (s', s2)
-      iframe Hinv1 Hinv2 HΦ1
-      itrivial
+      ibubble
     | inr i =>
       simp only [sumH_inr, sumSEH] at ⊢ Hse
       iintro Hh ⟨Hinv1, Hinv2⟩
       ihave >⟨%a, %s', %HC, Hinv2, HΦ2⟩ := A₂.adequate $$ Hh [$]; assumption
-      imodintro; iexists a, (s1, s')
-      iframe Hinv1 Hinv2 HΦ2
-      itrivial
+      ibubble
 
 /-- Two thread-pool handlers: the pending threads are split between their invariants. -/
 instance sumEEH_adequate {E₁ E₂ GE : Effect.{u}} {R S₁ S₂ : Type u}
@@ -272,10 +268,7 @@ instance isoEH_adequate {E GE : Effect.{u}} {R S₁ S₂ : Type u}
     iintro Hh Hinv
     ihave >⟨%t', %s', %M', %Ms', %Msn, HC, Hperm, HMsn, Hinv', Hpre⟩ :=
       A.adequate $$ Hh Hinv; exact Heh
-    imodintro
-    iexists t', iso.toFun s', M', Ms', Msn
-    simp only [invFun_toFun]
-    iframe HC Hperm HMsn Hinv' Hpre
+    ibubble
 
 
 end adequate

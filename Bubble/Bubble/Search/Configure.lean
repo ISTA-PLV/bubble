@@ -59,6 +59,8 @@ structure SearchConfig where
   generateScript? : Bool := false
   /- whether to enable the simplifier during normalization (default: true) -/
   enableSimp? : Bool := true
+  /- whether to use forward theorem rules and `haveHyps` during search (default: false) -/
+  enableForward? : Bool := false
   /- Solver run on pure Lean goals produced by `ipureintro`. -/
   pureSolver : Syntax := defaultPureSolver
   /- Stop search at pure Iris goals and expose their Lean propositions. -/
