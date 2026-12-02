@@ -210,7 +210,7 @@ theorem wpi_store!' Ms Me (l : Loc) (v v' : Val) (Φ : Val → IProp GF) :
     (l ↦ v' -∗ |={Ms,Me}=> Φ v) -∗
     WPi (store! l v') @> H; Ms, Me {{ Φ }} := by
   unfold store!
-  ibubble with [wpi_store?']
+  ibubble forward with [wpi_store?']
 
 @[ibubble 75%]
 theorem wpi_store! M (l : Loc) (v v' : Val) (Φ : Val → IProp GF) :
@@ -226,7 +226,7 @@ theorem wpi_load!' Ms Me (l : Loc) (v : Val) (dq : DFrac) (Φ : Val → IProp GF
     (l ↦{dq} v -∗ |={Ms,Me}=> Φ v) -∗
     WPi (load! l) @> H; Ms,Me {{ Φ }} := by
   unfold load!
-  ibubble with [wpi_load?']
+  ibubble forward with [wpi_load?']
 
 @[ibubble 75%]
 theorem wpi_load! M (l : Loc) (v : Val) (dq : DFrac) (Φ : Val → IProp GF) :

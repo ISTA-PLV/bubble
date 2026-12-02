@@ -11,11 +11,14 @@ syntax "bestFirst" : ibubbleStrategy
 syntax "depthFirst" : ibubbleStrategy
 syntax "breadthFirst" : ibubbleStrategy
 
-/- Control simplification during normalization. It is enabled by default;
-`simp` is retained for compatibility and `noSimp` is the explicit opt-out. -/
+/- Disable simplification during normalization. It is enabled unless `noSimp` is given. -/
 declare_syntax_cat ibubbleNormMode
-syntax "simp" : ibubbleNormMode
 syntax "noSimp" : ibubbleNormMode
+
+/- Enable forward reasoning during search: forward theorem rules and the built-in
+`haveHyps` rule. It is disabled unless `forward` is given. -/
+declare_syntax_cat ibubbleForwardMode
+syntax "forward" : ibubbleForwardMode
 
 /- Pure-goal behavior: either run a solver or stop after `ipureintro`. -/
 declare_syntax_cat ibubblePureSolver
@@ -31,9 +34,14 @@ declare_syntax_cat ibubbleDepthLimit
 syntax "maxDepth" ppSpace num : ibubbleDepthLimit
 
 /- Local rule edits for one `ibubble` invocation. -/
+/- Which side of a bi-entailment a rule uses. -/
+declare_syntax_cat ibubbleTheoremForm (behavior := symbol)
+syntax &"mp" : ibubbleTheoremForm
+syntax &"mpr" : ibubbleTheoremForm
+
 declare_syntax_cat ibubbleRuleDirection
-syntax "backward" : ibubbleRuleDirection
-syntax "forward" : ibubbleRuleDirection
+syntax "backward" (ppSpace ibubbleTheoremForm)? : ibubbleRuleDirection
+syntax "forward" (ppSpace ibubbleTheoremForm)? : ibubbleRuleDirection
 
 declare_syntax_cat ibubbleLocalRule
 syntax ibubbleRuleDirection ppSpace ident (ppSpace num "%")? : ibubbleLocalRule
@@ -43,19 +51,21 @@ declare_syntax_cat ibubbleErasedRule
 syntax ibubbleRuleDirection ppSpace ident : ibubbleErasedRule
 syntax ident : ibubbleErasedRule
 
-declare_syntax_cat ibubbleRuleEdit
-syntax "with" "[" ibubbleLocalRule,* "]" : ibubbleRuleEdit
-syntax "without" "[" ibubbleErasedRule,* "]" : ibubbleRuleEdit
+declare_syntax_cat ibubbleWithRules
+syntax "with" "[" ibubbleLocalRule,* "]" : ibubbleWithRules
+
+declare_syntax_cat ibubbleWithoutRules
+syntax "without" "[" ibubbleErasedRule,* "]" : ibubbleWithoutRules
 
 syntax (name := ibubbleTactic)  "ibubble"
-  (ppSpace ibubbleStrategy)? (ppSpace ibubbleNormMode)?
+  (ppSpace ibubbleStrategy)? (ppSpace ibubbleNormMode)? (ppSpace ibubbleForwardMode)?
   (ppSpace ibubblePureSolver)? (ppSpace ibubbleTheoremLimit)?
   (ppSpace ibubbleDepthLimit)?
-  (ppSpace ibubbleRuleEdit)* : tactic
+  (ppSpace ibubbleWithRules)? (ppSpace ibubbleWithoutRules)? : tactic
 syntax (name := ibubbleTactic?) "ibubble?"
-  (ppSpace ibubbleStrategy)? (ppSpace ibubbleNormMode)?
+  (ppSpace ibubbleStrategy)? (ppSpace ibubbleNormMode)? (ppSpace ibubbleForwardMode)?
   (ppSpace ibubblePureSolver)? (ppSpace ibubbleTheoremLimit)?
   (ppSpace ibubbleDepthLimit)?
-  (ppSpace ibubbleRuleEdit)* : tactic
+  (ppSpace ibubbleWithRules)? (ppSpace ibubbleWithoutRules)? : tactic
 
 end Bubble

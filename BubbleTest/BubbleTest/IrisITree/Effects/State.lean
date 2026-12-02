@@ -21,7 +21,7 @@ def stateH {S : Type _} (stateInterp : S → PROP) : IHandler PROP (stateE S) wh
   ihandle i Φ _ :=
     iprop(∀ s, stateInterp s ={∅}=∗ stateInterp (i s) ∗ Φ s)
   ihandle_mono := by
-    ibubble
+    ibubble forward
 
 instance {S : Type _} (stateInterp : S → PROP) :
     Sequential (stateH stateInterp) := by
@@ -48,7 +48,7 @@ theorem wpi_stateE_get Ms Me (Φ : S → PROP) :
   iintro Hw; unfold StateE.get StateE.modify
   iapply wpi_trigger; simp [stateH]
   iapply fupd_mask_intro (by simp); iintro >Hm
-  ibubble pureBy simp
+  ibubble forward pureBy simp
 
 @[ibubble 75%]
 theorem wpi_get Ms Me (Φ : S → PROP) :
@@ -60,7 +60,7 @@ theorem wpi_stateE_set Ms Me s' (Φ : PUnit → PROP) :
     WPi StateE.set s' @> H; Ms, Me {{Φ}} := by
   iintro Hw; unfold StateE.set StateE.modify
   iapply wpi_trigger_bind
-  ibubble pureBy simp
+  ibubble forward pureBy simp
 
 @[ibubble 75%]
 theorem wpi_set Ms Me s' (Φ : PUnit → PROP) :

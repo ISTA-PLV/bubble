@@ -38,6 +38,8 @@ structure LocalTheoremRule where
   direction : RuleDirection
   decl : Name
   action : LocalRuleAction
+  /- The side a bi-entailment rewrites from; `direct` otherwise. -/
+  form : TheoremApplyForm := .direct
   deriving Inhabited
 
 def defaultMaxTheoremUses : Nat := 2
@@ -57,6 +59,8 @@ structure SearchConfig where
   generateScript? : Bool := false
   /- whether to enable the simplifier during normalization (default: true) -/
   enableSimp? : Bool := true
+  /- whether to use forward theorem rules and `haveHyps` during search (default: false) -/
+  enableForward? : Bool := false
   /- Solver run on pure Lean goals produced by `ipureintro`. -/
   pureSolver : Syntax := defaultPureSolver
   /- Stop search at pure Iris goals and expose their Lean propositions. -/

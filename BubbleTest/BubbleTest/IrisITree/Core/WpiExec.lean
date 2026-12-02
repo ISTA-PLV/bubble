@@ -224,7 +224,7 @@ theorem wpi_adequate_ind (Φ : R → PROP)
   | stop _ _ _ HC =>
     ihave H := lfp_tpF_perm _ Ms _ _ _ HMs
     imodintro; iexists t, s, Mss, M
-    ibubble pureStop with [lfp_tp_perm, lfp_tp_unfold] <;> try simp [*]
+    ibubble pureStop with [lfp_tp_perm, backward mpr lfp_tp_unfold] <;> try simp [*]
   | tau t _ _ Hexec =>
     ihave IH := lfp_tpF_perm_close _ _ _ _ HMs $$ IH
     unfold lfp_tpF; ispecialize IH $$ %0 %M %(by simp)

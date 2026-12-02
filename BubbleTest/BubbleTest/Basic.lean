@@ -101,7 +101,7 @@ example [BI PROP] (P Q R S : PROP) :
 
 example [BI PROP] (P Q R : PROP) :
     P ∗ (∀ x, P -∗ ⌜x = 0⌝ -∗ (Q ∗ (True -∗ R))) ⊢ R ∗ Q := by
-  ibubble pureBy trivial
+  ibubble forward pureBy trivial
 
 /-- Tests `iapply` with two wands and subgoals -/
 @[ibubble forward 100% backward 100%]
@@ -194,12 +194,12 @@ theorem backward_bientails_with_pure [BI PROP] {P : PROP}
     (h : BackwardEquivWitness P) : iprop(P ∧ True) ⊣⊢ P := h.equiv
 
 example [BI PROP] (P : PROP) : iprop(P ∧ True) ⊢ P := by
-  ibubble with [backward backward_bientails_with_pure]
+  ibubble with [backward mp backward_bientails_with_pure]
 
 example [BI PROP] (P : PROP) (h : BackwardEquivWitness P) : P ⊢ iprop(P ∧ True) := by
   set_option trace.ibubble.ruleIndex true in
   set_option trace.ibubble.backward true in
-  ibubble pureBy assumption with [backward backward_bientails_with_pure]
+  ibubble pureBy assumption with [backward mpr backward_bientails_with_pure]
 
 theorem local_rule_added_test [BI PROP] : ⊢@{PROP} ⌜True ∧ True⌝ := by
   ipureintro

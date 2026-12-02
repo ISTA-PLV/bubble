@@ -21,6 +21,8 @@ def run (input : RuleInput) : TacticM RuleOutput := do
   let before ← Lean.Elab.Tactic.saveState
   let some parentIrisGoal ← Bubble.Tactic.irisGoal? input.goal
     | return RuleOutput.ofSpecs #[]
+  /- The rule is only tried when the target matches the registered side
+    , so `iapply` picks that side. -/
   let decl := mkIdent input.matchResult.rule.id.name
   let tactic ← `(tactic| iapply $decl:ident)
   try

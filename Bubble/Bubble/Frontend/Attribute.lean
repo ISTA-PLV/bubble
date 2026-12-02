@@ -3,6 +3,8 @@ module
 
 public meta import Lean
 public meta import Bubble.Util.Percent
+public meta import Bubble.Rule.Types
+public meta import Bubble.Frontend.Basic
 
 public meta section
 
@@ -13,9 +15,10 @@ open Lean Elab
 structure RuleAttrEntry where
   decl : Name
   successProbability : Percent
+  form : TheoremApplyForm := .direct
   deriving Inhabited
 
-/-- Theorems registered with `@[ibubble backward <p>%]`. -/
+/-- Theorems registered with `@[ibubble backward [mp|mpr] <p>%]`. -/
 initialize ibubbleBackwardExt :
     SimpleScopedEnvExtension RuleAttrEntry (Array RuleAttrEntry) ←
   registerSimpleScopedEnvExtension {
@@ -24,7 +27,7 @@ initialize ibubbleBackwardExt :
     initial := #[]
   }
 
-/-- Theorems registered with `@[ibubble forward <p>%]`. -/
+/-- Theorems registered with `@[ibubble forward [mp|mpr] <p>%]`. -/
 initialize ibubbleForwardExt :
     SimpleScopedEnvExtension RuleAttrEntry (Array RuleAttrEntry) ←
   registerSimpleScopedEnvExtension {
@@ -36,8 +39,8 @@ initialize ibubbleForwardExt :
 namespace Parser
 
 declare_syntax_cat ibubbleAttrRule
-syntax "forward" num "%" : ibubbleAttrRule
-syntax "backward" num "%" : ibubbleAttrRule
+syntax "forward" (ppSpace ibubbleTheoremForm)? ppSpace num "%" : ibubbleAttrRule
+syntax "backward" (ppSpace ibubbleTheoremForm)? ppSpace num "%" : ibubbleAttrRule
 syntax num "%" : ibubbleAttrRule
 
 syntax (name := ibubble) "ibubble" (ppSpace ibubbleAttrRule)+ : attr
@@ -45,8 +48,8 @@ syntax (name := ibubble) "ibubble" (ppSpace ibubbleAttrRule)+ : attr
 end Parser
 
 inductive AttrRule where
-  | backward (successProbability : Percent)
-  | forward (successProbability : Percent)
+  | backward (form : TheoremApplyForm) (successProbability : Percent)
+  | forward (form : TheoremApplyForm) (successProbability : Percent)
 
 namespace AttrRule
 
@@ -58,15 +61,20 @@ private def elabSuccessProbability (kind : String) (p : Syntax) : CoreM Percent 
   | none => throwError
       "ibubble: {kind} rule success probability '{p}%' is not between 0 and 100"
 
+private def elabTheoremForm (form? : Option (TSyntax `ibubbleTheoremForm)) :
+    CoreM TheoremApplyForm := do
+  let some form := TheoremApplyForm.ofSyntax? (form?.map (·.raw)) | throwUnsupportedSyntax
+  return form
+
 def «elab» (stx : Syntax) : CoreM AttrRule :=
   withRef stx do
     match stx with
-    | `(ibubbleAttrRule| forward $p:num %) =>
-      return .forward (← elabSuccessProbability "forward" p)
-    | `(ibubbleAttrRule| backward $p:num %) =>
-      return .backward (← elabSuccessProbability "backward" p)
+    | `(ibubbleAttrRule| forward $[$form:ibubbleTheoremForm]? $p:num %) =>
+      return .forward (← elabTheoremForm form) (← elabSuccessProbability "forward" p)
+    | `(ibubbleAttrRule| backward $[$form:ibubbleTheoremForm]? $p:num %) =>
+      return .backward (← elabTheoremForm form) (← elabSuccessProbability "backward" p)
     | `(ibubbleAttrRule| $p:num %) =>
-      return .backward (← elabSuccessProbability "backward" p)
+      return .backward .direct (← elabSuccessProbability "backward" p)
     | _ => throwUnsupportedSyntax
 
 end AttrRule
@@ -85,18 +93,6 @@ def «elab» (stx : Syntax) : CoreM AttrConfig :=
 
 end AttrConfig
 
-private def addBackwardRule (decl : Name) (successProbability : Percent)
-    (kind : AttributeKind) : CoreM Unit := do
-  if kind != .local && (ibubbleBackwardExt.getState (← getEnv)).any λ entry => entry.decl == decl then
-    throwError "ibubble: backward rule '{decl}' is already registered"
-  ibubbleBackwardExt.add { decl, successProbability } kind
-
-private def addForwardRule (decl : Name) (successProbability : Percent)
-    (kind : AttributeKind) : CoreM Unit := do
-  if kind != .local && (ibubbleForwardExt.getState (← getEnv)).any λ entry => entry.decl == decl then
-    throwError "ibubble: forward rule '{decl}' is already registered"
-  ibubbleForwardExt.add { decl, successProbability } kind
-
 initialize registerBuiltinAttribute {
   name := `ibubble
   descr := "Register a declaration as an ibubble rule."
@@ -105,15 +101,23 @@ initialize registerBuiltinAttribute {
     let config ← AttrConfig.elab stx
     for rule in config.rules do
       match rule with
-      | .backward successProbability => addBackwardRule decl successProbability kind
-      | .forward successProbability => addForwardRule decl successProbability kind
+      | .backward form successProbability =>
+        Meta.MetaM.run' <| checkTheoremForm decl form
+        if kind != .local && (ibubbleBackwardExt.getState (← getEnv)).any λ entry => entry.decl == decl then
+          throwError "ibubble: backward rule '{decl}' is already registered"
+        ibubbleBackwardExt.add { decl, successProbability, form } kind
+      | .forward form successProbability =>
+        Meta.MetaM.run' <| checkTheoremForm decl form
+        if kind != .local && (ibubbleForwardExt.getState (← getEnv)).any λ entry => entry.decl == decl then
+          throwError "ibubble: backward rule '{decl}' is already registered"
+        ibubbleForwardExt.add { decl, successProbability, form } kind
 }
 
-/-- All lemmas currently registered with `@[ibubble backward <p>%]`. -/
+/-- All lemmas currently registered with `@[ibubble backward [mp|mpr] <p>%]`. -/
 def getIbubbleBackwardLemmas [Monad m] [MonadEnv m] : m (Array RuleAttrEntry) := do
   return ibubbleBackwardExt.getState (← getEnv)
 
-/-- All lemmas currently registered with `@[ibubble forward <p>%]`. -/
+/-- All lemmas currently registered with `@[ibubble forward [mp|mpr] <p>%]`. -/
 def getIbubbleForwardLemmas [Monad m] [MonadEnv m] : m (Array RuleAttrEntry) := do
   return ibubbleForwardExt.getState (← getEnv)
 

@@ -120,7 +120,8 @@ section instances
 
 open ProofMode
 
-attribute [local ibubble 10%] fupd_wpi_empty
+attribute [local ibubble backward mpr 10%] fupd_wpi_empty
+attribute [local ibubble forward mp 10%] fupd_wpi_empty
 
 instance elimModal_fupd_wpi p E1 E2 E3 (P : PROP) :
     ElimModal True p io false
@@ -132,8 +133,7 @@ instance elimModal_fupd_wpi p E1 E2 E3 (P : PROP) :
       imod HP; ihave Hwp := Hwand $$ HP
       iapply fupd_wpi_empty $$ Hwp
     · iintro ⟨#HP, Hwand⟩; iapply fupd_wpi_empty
-      imod HP; ihave Hwp := Hwand $$ HP
-      iapply fupd_wpi_empty $$ Hwp
+      ibubble forward
 
 instance elimModal_wpi_wpi p H1 H2 (t1 : ITree E1 R1) (t2 : ITree E2 R2) Ms Me1 Me2 Φ1 Φ2 :
     ElimModal (PROP:=PROP) True p io false
@@ -169,7 +169,7 @@ theorem wpi_pure' {R} (Φ : R → PROP) (r : R) :
 @[ibubble 75%]
 theorem wpi_pure {R} (M : CoPset) (Φ : R → PROP) (r : R) :
     Φ r ⊢ WPi pure r @> H; M {{ Φ }} := by
-  ibubble with [wpi_pure']
+  ibubble with [backward mpr wpi_pure']
 
 theorem wpi_tau {R} (Φ : R → PROP) (t : ITree E R) :
     (WPi t.tau @> H;Ms,Me {{ Φ }}) ⊣⊢ (WPi t @> H;Ms,Me {{ Φ }}) := (wpi_unfold _ _).trans <| by
@@ -179,7 +179,7 @@ theorem wpi_tau {R} (Φ : R → PROP) (t : ITree E R) :
 @[ibubble 75%]
 theorem wpi_tau' {R} (Φ : R → PROP) (t : ITree E R) :
     WPi t @> H;Ms,Me {{ Φ }} ⊢ WPi t.tau @> H;Ms,Me {{ Φ }} := by
-  ibubble with [wpi_tau]
+  ibubble with [backward mpr wpi_tau]
 
 theorem wpi_vis {R} (Φ : R → PROP) (i : E.I) (k : E.O i → ITree E R) :
     (WPi (ITree.vis i k) @> H;Ms,Me {{ Φ }}) ⊣⊢
@@ -194,7 +194,7 @@ theorem wpi_vis' {R} (Φ : R → PROP) (i : E.I) (k : E.O i → ITree E R) :
       (λ a => WPi (k a) @> H; ∅,Me {{ Φ }})
       (λ a => WPi (k a) @> H; ∅,Me {{ λ _ => iprop(False) }})) -∗
     (WPi (ITree.vis i k) @> H;Ms,Me {{ Φ }}) := by
-  ibubble with [wpi_vis]
+  ibubble with [backward mpr wpi_vis]
 
 theorem wpi_trigger_bind {E' A} [E' -< E] (H' : IHandler PROP E') [InH H' H]
     (i : E'.I) (k : E'.O i → ITree E A) (Φ : A → PROP) :
@@ -309,7 +309,7 @@ theorem wpi_fupd_empty_2 (Φ : R → PROP) :
     fun _ _ _ HΨ => forall_ne fun Φ => wand_ne.ne
     (forall_ne fun r => wand_ne.ne (HΨ r) .rfl) .rfl⟩
   iintro >Hwp; iapply wpi_iter' G $$ [] [] [] Hwp <;>
-    ibubble
+    ibubble forward
 
 @[local ibubble 25%]
 theorem wpi_fupd_empty_1 (Φ : R → PROP) :
@@ -434,7 +434,7 @@ instance elimAcc_wpi t (Φ : R → PROP) {X} M (α β : X → PROP) (γ : X → 
 
 instance isExcept0_wpi t (Φ : R → PROP) : IsExcept0 (WPi t @> H; Ms, Me {{ Φ }}) where
   is_except0 := by
-    ibubble with [fupd_wpi_empty]
+    ibubble with [backward mpr fupd_wpi_empty]
 
 end instances
 
@@ -500,7 +500,8 @@ variable {E1 E2 : Effect} {Ms Me : CoPset}
   [sub : E1 -< E2] [Hin : InH H1 H2]
 
 attribute [local ibubble 10%] IHandler.ihandle_mono
-attribute [local ibubble 25%] wpi_trigger_bind wpi_fupd_empty_2 InH.is_inH
+attribute [local ibubble 25%] wpi_trigger_bind wpi_fupd_empty_2
+attribute [local ibubble backward mpr 25%] InH.is_inH
 
 @[local ibubble 50%]
 theorem wpi_inH_1 (t : ITree E1 R) (Φ : R → PROP) :

@@ -11,12 +11,6 @@ namespace Bubble
 
 open Lean Elab Tactic
 
-private meta def parseNormMode (stx : Syntax) : TermElabM Bool := do
-  match stx with
-  | `(ibubbleNormMode| simp) => pure true
-  | `(ibubbleNormMode| noSimp) => pure false
-  | _ => throwUnsupportedSyntax
-
 private meta def parseStrategy (stx : Syntax) : TermElabM Strategy := do
   match stx with
   | `(ibubbleStrategy| bestFirst) => pure .bestFirst
@@ -61,84 +55,73 @@ private meta def parseSuccessProbability (p : Syntax) : TermElabM Percent := do
 private meta def parseRuleDecl (declStx : Syntax) : TermElabM Name := do
   Lean.Elab.realizeGlobalConstNoOverloadWithInfo declStx
 
-private meta def parseRuleDirection (stx : Syntax) : TermElabM RuleDirection := do
-  match stx with
-  | `(ibubbleRuleDirection| backward) => pure .backward
-  | `(ibubbleRuleDirection| forward) => pure .forward
-  | _ => throwUnsupportedSyntax
+private meta def parseRuleDirection (stx : Syntax) :
+    TermElabM (RuleDirection × TheoremApplyForm) := do
+  let (direction, form?) ← match stx with
+    | `(ibubbleRuleDirection| backward $[$form:ibubbleTheoremForm]?) => pure (.backward, form)
+    | `(ibubbleRuleDirection| forward $[$form:ibubbleTheoremForm]?) => pure (.forward, form)
+    | _ => throwUnsupportedSyntax
+  let some form := TheoremApplyForm.ofSyntax? (form?.map (·.raw)) | throwUnsupportedSyntax
+  return (direction, form)
+
+private meta def mkLocalRule (direction : RuleDirection) (form : TheoremApplyForm)
+    (declStx : Syntax) (action : LocalRuleAction) : TermElabM LocalTheoremRule := do
+  let decl ← parseRuleDecl declStx
+  if action matches .insert _ then
+    withRef declStx <| checkTheoremForm decl form
+  return { direction, decl, action, form }
 
 private meta def parseLocalRule (stx : Syntax) : TermElabM LocalTheoremRule := do
   match stx with
   | `(ibubbleLocalRule| $declStx:ident) =>
-      return {
-        direction := .backward
-        decl := ← parseRuleDecl declStx
-        action := .insert .hundred
-      }
+      mkLocalRule .backward .direct declStx (.insert .hundred)
   | `(ibubbleLocalRule| $declStx:ident $p:num %) =>
-      return {
-        direction := .backward
-        decl := ← parseRuleDecl declStx
-        action := .insert (← parseSuccessProbability p)
-      }
+      mkLocalRule .backward .direct declStx (.insert (← parseSuccessProbability p))
   | `(ibubbleLocalRule| $dir:ibubbleRuleDirection $declStx:ident) =>
-      return {
-        direction := ← parseRuleDirection dir
-        decl := ← parseRuleDecl declStx
-        action := .insert .hundred
-      }
+      let (direction, form) ← parseRuleDirection dir
+      mkLocalRule direction form declStx (.insert .hundred)
   | `(ibubbleLocalRule| $dir:ibubbleRuleDirection $declStx:ident $p:num %) =>
-      return {
-        direction := ← parseRuleDirection dir
-        decl := ← parseRuleDecl declStx
-        action := .insert (← parseSuccessProbability p)
-      }
+      let (direction, form) ← parseRuleDirection dir
+      mkLocalRule direction form declStx (.insert (← parseSuccessProbability p))
   | _ => throwUnsupportedSyntax
 
 private meta def parseErasedRule (stx : Syntax) : TermElabM LocalTheoremRule := do
   match stx with
   | `(ibubbleErasedRule| $declStx:ident) =>
-      return {
-        direction := .backward
-        decl := ← parseRuleDecl declStx
-        action := .erase
-      }
+      mkLocalRule .backward .direct declStx .erase
   | `(ibubbleErasedRule| $dir:ibubbleRuleDirection $declStx:ident) =>
-      return {
-        direction := ← parseRuleDirection dir
-        decl := ← parseRuleDecl declStx
-        action := .erase
-      }
+      let (direction, form) ← parseRuleDirection dir
+      mkLocalRule direction form declStx .erase
   | _ => throwUnsupportedSyntax
 
-private meta def parseRuleEdit (stx : Syntax) : TermElabM (Array LocalTheoremRule) := do
+private meta def parseWithRules (stx : TSyntax `ibubbleWithRules) :
+    TermElabM (Array LocalTheoremRule) := do
   match stx with
-  | `(ibubbleRuleEdit| with [$[$rules:ibubbleLocalRule],*]) =>
+  | `(ibubbleWithRules| with [$[$rules:ibubbleLocalRule],*]) =>
       rules.mapM parseLocalRule
-  | `(ibubbleRuleEdit| without [$[$rules:ibubbleErasedRule],*]) =>
+  | _ => throwUnsupportedSyntax
+
+private meta def parseWithoutRules (stx : TSyntax `ibubbleWithoutRules) :
+    TermElabM (Array LocalTheoremRule) := do
+  match stx with
+  | `(ibubbleWithoutRules| without [$[$rules:ibubbleErasedRule],*]) =>
       rules.mapM parseErasedRule
   | _ => throwUnsupportedSyntax
-
-private meta def parseRuleEdits (edits : Array (TSyntax `ibubbleRuleEdit)) :
-    TermElabM (Array LocalTheoremRule) := do
-  let mut localTheoremRules := #[]
-  for edit in edits do
-    localTheoremRules := localTheoremRules ++ (← parseRuleEdit edit)
-  return localTheoremRules
 
 private meta def mkConfig (generateScript? : Bool)
     (strategyStx? : Option (TSyntax `ibubbleStrategy))
     (normModeStx? : Option (TSyntax `ibubbleNormMode))
+    (forwardModeStx? : Option (TSyntax `ibubbleForwardMode))
     (pureSolverStx? : Option (TSyntax `ibubblePureSolver))
     (theoremLimitStx? : Option (TSyntax `ibubbleTheoremLimit))
     (depthLimitStx? : Option (TSyntax `ibubbleDepthLimit))
-    (ruleEdits : Array (TSyntax `ibubbleRuleEdit)) : TermElabM SearchConfig := do
+    (withRulesStx? : Option (TSyntax `ibubbleWithRules))
+    (withoutRulesStx? : Option (TSyntax `ibubbleWithoutRules)) : TermElabM SearchConfig := do
   let strategy ← match strategyStx? with
     | none => pure .bestFirst
     | some strategyStx => parseStrategy strategyStx
-  let enableSimp? ← match normModeStx? with
-    | none => pure ({} : SearchConfig).enableSimp?
-    | some normModeStx => parseNormMode normModeStx
+  let enableSimp? := normModeStx?.isNone
+  let enableForward? := forwardModeStx?.isSome
   let (pureStop?, pureSolver) ← match pureSolverStx? with
     | none => pure (false, defaultPureSolver)
     | some pureSolverStx => parsePureSolver pureSolverStx
@@ -148,11 +131,22 @@ private meta def mkConfig (generateScript? : Bool)
   let depthLimit ← match depthLimitStx? with
     | none => pure ({} : SearchConfig).maxDepth
     | some depthLimitStx => parseDepthLimit depthLimitStx
-  let localTheoremRules ← parseRuleEdits ruleEdits
+  let withRules ← match withRulesStx? with
+    | none => pure #[]
+    | some withRulesStx => parseWithRules withRulesStx
+  let withoutRules ← match withoutRulesStx? with
+    | none => pure #[]
+    | some withoutRulesStx => parseWithoutRules withoutRulesStx
+  unless enableForward? do
+    if let some rule := withRules.find? (·.direction == .forward) then
+      throwError
+        "ibubble: `with [forward {rule.decl}]` needs forward reasoning; add `forward`"
+  let localTheoremRules := withRules ++ withoutRules
   return {
     generateScript?
     strategy
     enableSimp?
+    enableForward?
     pureSolver
     pureStop?
     «maxTheoremUses» := theoremUseLimit
@@ -165,17 +159,21 @@ meta def parse (stx : Syntax) : TermElabM SearchConfig := do
   withRef stx do
     match stx with
     | `(tactic| ibubble $[$strategy:ibubbleStrategy]? $[$normMode:ibubbleNormMode]?
+        $[$forwardMode:ibubbleForwardMode]?
         $[$pureSolver:ibubblePureSolver]?
         $[$theoremLimit:ibubbleTheoremLimit]?
         $[$depthLimit:ibubbleDepthLimit]?
-        $[$ruleEdits:ibubbleRuleEdit]*) =>
-        mkConfig false strategy normMode pureSolver theoremLimit depthLimit ruleEdits
+        $[$withRules:ibubbleWithRules]? $[$withoutRules:ibubbleWithoutRules]?) =>
+        mkConfig false strategy normMode forwardMode pureSolver theoremLimit depthLimit
+          withRules withoutRules
     | `(tactic| ibubble? $[$strategy:ibubbleStrategy]? $[$normMode:ibubbleNormMode]?
+        $[$forwardMode:ibubbleForwardMode]?
         $[$pureSolver:ibubblePureSolver]?
         $[$theoremLimit:ibubbleTheoremLimit]?
         $[$depthLimit:ibubbleDepthLimit]?
-        $[$ruleEdits:ibubbleRuleEdit]*) =>
-        mkConfig true strategy normMode pureSolver theoremLimit depthLimit ruleEdits
+        $[$withRules:ibubbleWithRules]? $[$withoutRules:ibubbleWithoutRules]?) =>
+        mkConfig true strategy normMode forwardMode pureSolver theoremLimit depthLimit
+          withRules withoutRules
     | _ =>
         throwUnsupportedSyntax
 
