@@ -134,10 +134,6 @@ instance elimModal_fupd_wpi p E1 E2 E3 (P : PROP) :
       iapply fupd_wpi_empty $$ Hwp
     · iintro ⟨#HP, Hwand⟩; iapply fupd_wpi_empty
       ibubble forward
-      /- imod HP; ihave Hwp := Hwand $$ HP -/
-      /- ihave Hwp := fupd_wpi_empty $$ Hwp -/
-
-      /- Iapply_wpi_empty $$ Hwp -/
 
 instance elimModal_wpi_wpi p H1 H2 (t1 : ITree E1 R1) (t2 : ITree E2 R2) Ms Me1 Me2 Φ1 Φ2 :
     ElimModal (PROP:=PROP) True p io false
