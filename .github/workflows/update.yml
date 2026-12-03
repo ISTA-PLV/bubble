@@ -58,6 +58,9 @@ jobs:
       # Both lock files must be updated: BubbleTest builds Bubble with its own.
       - name: Update the lock files, build, and test
         if: steps.iris.outputs.changed == 'true'
+        env:
+          # Build Iris from source while checking its latest commit.
+          LAKE_NO_CACHE: "true"
         run: |
           cd Bubble
           lake --keep-toolchain update
