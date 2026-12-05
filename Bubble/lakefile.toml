@@ -14,7 +14,7 @@ linter.extra.unnecessarySeqFocus = true
 [[require]]
 name = "iris"
 git = "https://github.com/leanprover-community/iris-lean.git"
-rev = "354ee07b3b47fc2c3fbf4e5f07887e10456fceae"
+rev = "75ee3f3d592baa81922247313addbab4c7f49912"
 subDir = "Iris"
 
 [[lean_lib]]
